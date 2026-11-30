@@ -1,0 +1,20 @@
+# Managed by opvu/derper-builder
+[Unit]
+Description=Private Tailscale DERP relay for derp.dozy.top
+Wants=network-online.target tailscaled.service
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/derper -hostname=derp.dozy.top -a=:8443 -http-port=-1 -stun=true -stun-port=3478 -certmode=manual -certdir=/etc/derper/certs -c=/var/lib/derper/derper.key -verify-clients
+Restart=on-failure
+RestartSec=5s
+StateDirectory=derper
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

@@ -1,12 +1,30 @@
 # derper-builder
 
-Build the official Tailscale `derper` for an x86_64 Linux VPS without installing Go on the VPS. The source is pinned to the commit behind [Tailscale v1.104.7](https://github.com/tailscale/tailscale/releases/tag/v1.104.7), `cbc74fe48ef1b1649f69a4d9a602319427e25102`.
+Run the existing `derp.dozy.top` relay as a systemd service on Ubuntu. It starts on boot, restarts on failure, and stays up after SSH disconnects. There is no build workflow or binary download.
 
-## Download
+## Install on the VPS
 
-1. Open **Actions** and select **Build derper**. Pushing the workflow to `main` starts the first build. To build it again, select **Run workflow**.
-2. Open a successful run and download `derper-1.104.7-linux-amd64` under **Artifacts**. Artifacts expire after 14 days; rerun the workflow for a fresh download.
-3. Extract the ZIP. It contains `derper` and `SHA256SUMS`. Upload both files to the same directory on the VPS, then run `sha256sum -c SHA256SUMS` there. Expect `derper: OK`.
-4. Install the verified binary with `sudo install -m 0755 derper /usr/local/bin/derper`. Run `/usr/local/bin/derper -h` to check the installation without starting the server.
+Use the VPS account that already has access to this private repository. For HTTPS credentials:
 
-This workflow does not connect to the VPS or start a relay. Keep certificates, private keys and Tailscale credentials off this repository. When upgrading the VPS daemon, update the pinned source revision and artifact version before rebuilding for `--verify-clients`; see [upstream deployment guidance](https://github.com/tailscale/tailscale/tree/main/cmd/derper).
+```sh
+git clone https://github.com/opvu/derper-builder.git
+cd derper-builder
+sudo bash install.sh
+```
+
+For an SSH deploy key, use `git clone git@github.com:opvu/derper-builder.git` instead. If already cloned, run `git pull --ff-only` inside the checkout, then `sudo bash install.sh`. If already root, omit `sudo`.
+
+The VPS needs `/usr/local/bin/derper`, a logged-in `tailscaled`, and the existing certificate links `/etc/derper/certs/derp.dozy.top.{crt,key}`. The relay uses the existing `/var/lib/derper/derper.key` and verifies clients through local Tailscale. Do not commit certificates, keys or credentials.
+
+The installer checks for occupied ports and conflicting services, installs `derper.service`, and verifies local HTTPS before enabling it at boot. Rerunning with an unchanged, active service does not restart it. It does not modify nginx, certificates, firewalls or tailnet policy.
+
+## Operate
+
+```sh
+systemctl status derper --no-pager
+journalctl -u derper -n 30 --no-pager
+```
+
+After BT renews the manual certificate and updates its files, run `sudo systemctl restart derper`; derper reads the certificate at startup. To stop the relay and disable it at boot without removing its key or certificates, run `sudo systemctl disable --now derper`.
+
+Public inbound rules must allow TCP 8443 (DERP/TLS) and UDP 3478 (STUN). Ports 80 and 443 remain available to nginx. A successful local probe doesn't test the public firewall or verify that a peer is relaying. Try `https://derp.dozy.top:8443/` from a different network, then configure the tailnet's custom `derpMap` with `HostName: derp.dozy.top` and `DERPPort: 8443`, keeping the official regions as fallback. See the [official deployment guide](https://tailscale.com/kb/1118/custom-derp-servers).
